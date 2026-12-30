@@ -1,0 +1,33 @@
+#!/bin/sh /etc/rc.common
+# 回家自动开门守护 · procd 托管（OpenWrt）
+#
+# 安装：
+#   cp gateway/gate_watch.init /etc/init.d/gate_watch
+#   chmod +x /etc/init.d/gate_watch
+#   /etc/init.d/gate_watch enable     # 开机自启（生成 /etc/rc.d/S95gate_watch）
+#   /etc/init.d/gate_watch start
+#   /etc/init.d/gate_watch status
+#
+# 为什么用 procd 而不是 rc.local 里裸 `&`：
+#   实测小型路由器的后台进程会莫名其妙死掉（内存压力/内核问题），
+#   rc.local 只负责开机拉一次，死了没人管，自动开门就静默停摆。
+#   procd 会在进程退出后自动重启，状态可查：/etc/init.d/gate_watch status
+#
+# 双保险：除 procd 外，建议再配一条 crontab 每 5 分钟兜底拉起，
+#   */5 * * * * /mnt/data/gate_watch.sh >/dev/null 2>&1 &
+#   脚本内 pidfile 单实例保护会挡住重复实例，不会误开门。
+#
+# START=95：等网络、DHCP、存储挂载就绪后再起；命令用持久盘真实路径。
+
+START=95
+USE_PROCD=1
+
+start_service() {
+  procd_open_instance
+  procd_set_param command /bin/sh /mnt/data/gate_watch.sh
+  # respawn <阈值秒> <间隔秒> <重试次数>
+  procd_set_param respawn 3600 5 0
+  procd_set_param stdout 0
+  procd_set_param stderr 0
+  procd_close_instance
+}

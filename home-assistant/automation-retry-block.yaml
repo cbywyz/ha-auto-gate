@@ -1,0 +1,85 @@
+# Home Assistant 自动开门自动化（webhook 主链路）· ha-auto-gate
+#
+# 语义：网关检测器判定手机离家 ≥ THRESH 秒后重新连上 WiFi → POST webhook
+#       （载荷带 device / mac / ssid）→ 门关着且距上次触发 ≥ 300s → 点动脉冲开门；
+#       门没被推开则每 5 秒重试，最多 5 次；门磁检测到推开立即停止。
+#
+# 对应当前实际部署 v2.4：
+#   - webhook 触发器 local_only: true（只允许内网来源）
+#   - 网关侧 wifi_by_port() 反查桥口 SSID，载荷带 ssid，通知里动态显示真实 SSID
+#   - 通知前检查「通知总开关」「开门通知开关」两个 input_boolean，
+#     实体 ID 以实际注册表为准（中文名称会被 HA 拼音化为中文实体 ID，别写英文猜测名）
+#   - 与 GPS 兜底自动化互加 60s 去重，避免双链路重复开门
+#
+# ⚠️ HA 三个必踩的坑（本仓库 README 有详述）：
+#   1. repeat 的 count/while/until 互斥：「最多 N 次 + 提前退出」唯一合法写法是
+#      只写 until，用 repeat.index 限次。
+#   2. automation/reload 返回 200 不一定生效，重启 HA 容器才可靠。
+#   3. 改了自动化 id 后实体名不跟着改；判断新配置是否加载看 attributes.id。
+#
+# 改成你自己的：门磁实体、锁实体、通知目标、两个开关实体、冷却秒数。
+
+- id: gate_wifi_arrive_webhook
+  alias: 回家自动开门（WiFi 秒级到达/webhook）
+  description: >
+    接收网关的到达 webhook：手机离开家庭网络满 120 秒后重新连上，
+    立刻点动开门，覆盖网关自带 WiFi 与桥接 AP 回传客户端。
+  mode: single
+  max_exceeded: warning
+  trigger:
+    - platform: webhook
+      webhook_id: gate_wifi_arrive      # 与 gateway/gate_watch.sh 中 WEBHOOK 一致
+      allowed_methods:
+        - POST
+      local_only: true                  # 只允许内网来源（HA 2024+ 支持）
+  condition:
+    # 300s 冷却：防止反复触发
+    - condition: template
+      value_template: >
+        {% set t = this.attributes.last_triggered %}
+        {{ t is none or (now() - t).total_seconds() > 300 }}
+    # 门磁：门关着（off）才需要开门；极性按自家设备实测，见 README 第七节
+    - condition: state
+      entity_id: binary_sensor.door_contact
+      state: "off"
+    # 与 GPS 兜底自动化互加 60s 去重
+    - condition: template
+      value_template: >
+        {% set t = state_attr('automation.gate_geo_wifi_auto_open', 'last_triggered') %}
+        {{ t is none or (now() - t).total_seconds() > 60 }}
+  action:
+    # ── 重试块：until-only + repeat.index 限次（不要写 count!）──
+    - repeat:
+        until:
+          - condition: template
+            value_template: >
+              {{ repeat.index >= 5 or is_state('binary_sensor.door_contact', 'on') }}
+        sequence:
+          - action: switch.turn_on      # 点动锁：脉冲开门，不推自动回锁
+            target:
+              entity_id: switch.gate_lock
+          - delay: "00:00:05"
+    - delay: "00:00:08"
+    # ── 通知：受两个总开关控制 ──
+    - condition: state
+      entity_id: input_boolean.notify_master
+      state: "on"
+    - condition: state
+      entity_id: input_boolean.notify_gate
+      state: "on"
+    - action: notify.mobile_app_your_phone
+      data:
+        title: "🚪 到家自动开门"
+        message: >
+          {% set d = '未知设备' %}
+          {% set d_ssid = '家庭WiFi' %}
+          {% if trigger.json is defined and trigger.json %}
+            {% set d = trigger.json.get('device', '未知设备') %}
+            {% set d_ssid = trigger.json.get('ssid', '家庭WiFi') %}
+          {% endif %}
+          触发手机：{{ d }}
+          连接WiFi：{{ d_ssid }}
+          触发方式：网关秒级检测·手机重连家里WiFi
+          大门：{{ '已自动打开' if is_state('binary_sensor.door_contact', 'on') else '⚠️ 未检测到打开，去看一下' }}
+          电灯：{{ '已自动打开' if is_state('switch.office_light', 'on') else '未打开' }}
+          时间：{{ now().strftime('%m-%d %H:%M:%S') }}

@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 780" width="1100" height="780" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#64748b"/>
+    </marker>
+    <marker id="arrb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/>
+    </marker>
+    <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#eff6ff"/><stop offset="1" stop-color="#dbeafe"/>
+    </linearGradient>
+    <linearGradient id="g2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ecfdf5"/><stop offset="1" stop-color="#d1fae5"/>
+    </linearGradient>
+    <linearGradient id="g3" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff7ed"/><stop offset="1" stop-color="#ffedd5"/>
+    </linearGradient>
+    <linearGradient id="g4" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f5f3ff"/><stop offset="1" stop-color="#ede9fe"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1100" height="780" fill="#ffffff"/>
+  <text x="40" y="46" font-size="24" font-weight="700" fill="#0f172a">HA 自动回家开门 · 部署架构图</text>
+  <text x="40" y="72" font-size="13" fill="#64748b">网关 FDB 感知 + 桥口 SSID 反查 + webhook 秒级触发 + HA 点动脉冲开门（全部地址与设备信息脱敏）</text>
+
+  <!-- ① 端侧 -->
+  <rect x="40" y="100" width="490" height="112" rx="14" fill="url(#g1)" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="60" y="128" font-size="16" font-weight="700" fill="#1e40af">① 端侧感知 · 手机与无线覆盖</text>
+  <text x="60" y="154" font-size="13" fill="#1e3a8a">手机 ×N：MAC 或 DHCP hostname 作为身份</text>
+  <text x="60" y="176" font-size="13" fill="#1e3a8a">网关自带双频 WiFi（2.4G / 5G）+ 桥接 AP</text>
+  <text x="60" y="198" font-size="12" fill="#3b82f6">全部无线口桥入同一 br-lan，客户端 MAC 对 FDB 可见</text>
+
+  <rect x="570" y="100" width="490" height="112" rx="14" fill="url(#g3)" stroke="#fdba74" stroke-width="1.5"/>
+  <text x="590" y="128" font-size="16" font-weight="700" fill="#9a3412">⑥ 守护与兜底 · 不让检测静默停摆</text>
+  <text x="590" y="154" font-size="13" fill="#7c2d12">procd 托管：START=95，respawn 3600 5 0</text>
+  <text x="590" y="176" font-size="13" fill="#7c2d12">crontab 每 5 分钟兜底拉起 + pidfile 单实例</text>
+  <text x="590" y="198" font-size="12" fill="#ea580c">上线前 dry-run（丢弃端口）防误开真门</text>
+
+  <line x1="285" y1="212" x2="285" y2="244" stroke="#64748b" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- ② 网关检测层 -->
+  <rect x="40" y="248" width="1020" height="166" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="60" y="276" font-size="16" font-weight="700" fill="#0f172a">② 网关检测层 · gate_watch.sh v2.4（每 5s 轮询）</text>
+
+  <rect x="60" y="292" width="228" height="104" rx="10" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="74" y="315" font-size="13" font-weight="700" fill="#0f172a">FDB 在线判定</text>
+  <text x="74" y="337" font-size="11.5" fill="#475569">brctl showmacs br-lan</text>
+  <text x="74" y="356" font-size="11.5" fill="#475569">age &lt; 45s 视为在线</text>
+  <text x="74" y="375" font-size="11.5" fill="#475569">age 老但 ping 通 = 息屏</text>
+  <text x="74" y="390" font-size="10.5" fill="#64748b">不刷新 lastseen 即累计离开</text>
+
+  <rect x="304" y="292" width="228" height="104" rx="10" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="318" y="315" font-size="13" font-weight="700" fill="#0f172a">随机 MAC 自动跟随</text>
+  <text x="318" y="337" font-size="11.5" fill="#475569">静态 PHONES + 动态 hostname</text>
+  <text x="318" y="356" font-size="11.5" fill="#475569">FALLBACK 兜底 MAC</text>
+  <text x="318" y="375" font-size="11.5" fill="#475569">状态文件按「人」命名</text>
+  <text x="318" y="390" font-size="10.5" fill="#64748b">MAC 变更写日志，不丢离开时长</text>
+
+  <rect x="548" y="292" width="228" height="104" rx="10" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="562" y="315" font-size="13" font-weight="700" fill="#0f172a">桥口 SSID 反查</text>
+  <text x="562" y="337" font-size="11.5" fill="#475569">wifi_by_port(端口)</text>
+  <text x="562" y="356" font-size="11.5" fill="#475569">桥口本地 MAC ↔ iw dev addr</text>
+  <text x="562" y="375" font-size="11.5" fill="#475569">命中本机双频 SSID</text>
+  <text x="562" y="390" font-size="10.5" fill="#64748b">有线/下级 AP 标为「下级AP/有线」</text>
+
+  <rect x="792" y="292" width="248" height="104" rx="10" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="806" y="315" font-size="13" font-weight="700" fill="#0f172a">回家判定与发送</text>
+  <text x="806" y="337" font-size="11.5" fill="#475569">gap ≥ THRESH（120s）</text>
+  <text x="806" y="356" font-size="11.5" fill="#475569">POST webhook</text>
+  <text x="806" y="375" font-size="11.5" fill="#475569">JSON: device / mac / ssid</text>
+  <text x="806" y="390" font-size="10.5" fill="#64748b">启动初始化 lastseen 防误开门</text>
+
+  <line x1="550" y1="414" x2="550" y2="446" stroke="#2563eb" stroke-width="2" marker-end="url(#arrb)"/>
+  <text x="566" y="436" font-size="11.5" font-weight="700" fill="#1d4ed8">③ /api/webhook/gate_wifi_arrive（local_only: true，仅内网）</text>
+
+  <!-- ④ HA 判定层 -->
+  <rect x="40" y="450" width="1020" height="148" rx="14" fill="url(#g4)" stroke="#c4b5fd" stroke-width="1.5"/>
+  <text x="60" y="478" font-size="16" font-weight="700" fill="#5b21b6">④ Home Assistant 判定层 · 双链路去重</text>
+
+  <rect x="60" y="494" width="470" height="88" rx="10" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="74" y="517" font-size="13" font-weight="700" fill="#0f172a">主链路 · gate_wifi_arrive_webhook</text>
+  <text x="74" y="538" font-size="11.5" fill="#475569">300s 冷却 + 门磁 off + GPS 60s 互去重</text>
+  <text x="74" y="557" font-size="11.5" fill="#475569">取 trigger.json 的 device / ssid 推送动态文案</text>
+  <text x="74" y="574" font-size="10.5" fill="#64748b">通知前串联「通知总开关」「开门通知开关」</text>
+
+  <rect x="550" y="494" width="490" height="88" rx="10" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="564" y="517" font-size="13" font-weight="700" fill="#0f172a">兜底链路 · gate_geo_wifi_auto_open</text>
+  <text x="564" y="538" font-size="11.5" fill="#475569">GPS 距家 ≤ 50m + 300s 冷却 + 门磁 off</text>
+  <text x="564" y="557" font-size="11.5" fill="#475569">+ webhook 60s 去重（已清理必假条件）</text>
+  <text x="564" y="574" font-size="10.5" fill="#64748b">WiFi 判定完全交给网关，不再依赖手机端传感器</text>
+
+  <line x1="550" y1="598" x2="550" y2="630" stroke="#64748b" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- ⑤ 执行与反馈 -->
+  <rect x="40" y="634" width="1020" height="112" rx="14" fill="url(#g2)" stroke="#6ee7b7" stroke-width="1.5"/>
+  <text x="60" y="662" font-size="16" font-weight="700" fill="#065f46">⑤ 执行与反馈 · 点动脉冲 + 门磁闭环 + 消息通知</text>
+
+  <rect x="60" y="676" width="228" height="56" rx="10" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="74" y="697" font-size="12.5" font-weight="700" fill="#0f172a">点动脉冲锁</text>
+  <text x="74" y="716" font-size="11" fill="#475569">repeat until-only 最多 5 次×</text>
+
+  <rect x="304" y="676" width="228" height="56" rx="10" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="318" y="697" font-size="12.5" font-weight="700" fill="#0f172a">门磁唯一真相</text>
+  <text x="318" y="716" font-size="11" fill="#475569">off→on 立即停止重试</text>
+
+  <rect x="548" y="676" width="228" height="56" rx="10" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="562" y="697" font-size="12.5" font-weight="700" fill="#0f172a">联动开灯</text>
+  <text x="562" y="716" font-size="11" fill="#475569">门磁状态驱动照明自动化</text>
+
+  <rect x="792" y="676" width="248" height="56" rx="10" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="806" y="697" font-size="12.5" font-weight="700" fill="#0f172a">消息通知</text>
+  <text x="806" y="716" font-size="11" fill="#475569">触发手机 / 连接WiFi / 大门状态</text>
+
+  <text x="40" y="770" font-size="11" fill="#64748b">提示：门磁极性以实测为准（on=开 或 off=开）；HA 自动化与网关脚本的 120s 阈值、300s 冷却需成对调整。</text>
+</svg>

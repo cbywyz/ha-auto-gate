@@ -1,0 +1,93 @@
+# Home Assistant 自动开门自动化（GPS 兜底链路）· ha-auto-gate
+#
+# 语义：手机 GPS 进入「家」半径 50 米内，且 60 秒内 webhook 未触发时点动开门；
+#       5 分钟冷却防止 GPS 漂移反复开关门。
+#
+# ⚠️ 必检项（本次实际修复踩过的坑）：
+#   1. 条件里绝不能残留「必假」条件——例如空 value_template、或已失效的
+#      Companion App WiFi BSSID 传感器（sensor.*_wi_fi_bssid）。
+#      一条必假条件会让整条 GPS 自动化永远不动作，且界面上看不出异常。
+#   2. 网关换了之后，手机端 Companion App 的 WiFi 状态传感器往往不再更新，
+#      应把「WiFi 判定」彻底交给网关 FDB 检测，GPS 只保留距离与去重。
+#   3. 通知文案不要引用不存在的 sensor.*_wi_fi_connection 属性；
+#      动态信息统一从 webhook 的 trigger.json 取。
+
+- id: gate_geo_wifi_auto_open
+  alias: 回家自动开门（GPS 围栏兜底）
+  description: >
+    手机 GPS 进入「家」半径 50 米内，且 60 秒内 webhook 未触发时点动开启大门；
+    5 分钟冷却防止 GPS 漂移反复开关门。
+  mode: single
+  max_exceeded: warning
+  trigger:
+    - platform: state
+      entity_id: device_tracker.phone_1
+      id: gps_update_1
+    - platform: zone
+      entity_id: device_tracker.phone_1
+      zone: zone.home
+      event: enter
+      id: enter_zone_1
+    - platform: state
+      entity_id: device_tracker.phone_2
+      id: gps_update_2
+    - platform: zone
+      entity_id: device_tracker.phone_2
+      zone: zone.home
+      event: enter
+      id: enter_zone_2
+  condition:
+    # 1) 任一手机距家 ≤ 50 米
+    - condition: template
+      value_template: >
+        {% set d1 = distance('device_tracker.phone_1', 'zone.home') %}
+        {% set d2 = distance('device_tracker.phone_2', 'zone.home') %}
+        {% set h1 = d1 is not none and (d1 * 1000) <= 50 %}
+        {% set h2 = d2 is not none and (d2 * 1000) <= 50 %}
+        {{ h1 or h2 }}
+    # 2) 5 分钟冷却
+    - condition: template
+      value_template: >
+        {% set t = this.attributes.last_triggered %}
+        {{ t is none or (now() - t).total_seconds() > 300 }}
+    # 3) 门磁 off = 门关着
+    - condition: state
+      entity_id: binary_sensor.door_contact
+      state: "off"
+    # 4) 60 秒内 webhook 主链路未触发
+    - condition: template
+      value_template: >
+        {% set t = state_attr('automation.gate_wifi_arrive_webhook', 'last_triggered') %}
+        {{ t is none or (now() - t).total_seconds() > 60 }}
+  action:
+    - repeat:
+        until:
+          - condition: template
+            value_template: >
+              {{ repeat.index >= 5 or is_state('binary_sensor.door_contact', 'on') }}
+        sequence:
+          - action: switch.turn_on
+            target:
+              entity_id: switch.gate_lock
+          - delay: "00:00:05"
+    - delay: "00:00:08"
+    - condition: state
+      entity_id: input_boolean.notify_master
+      state: "on"
+    - condition: state
+      entity_id: input_boolean.notify_gate
+      state: "on"
+    - action: notify.mobile_app_your_phone
+      data:
+        title: "🚪 到家自动开门"
+        message: >
+          {% set ns = namespace(phone='手机1') %}
+          {% if trigger.id in ['gps_update_2', 'enter_zone_2'] %}
+            {% set ns.phone = '手机2' %}
+          {% endif %}
+          触发手机：{{ ns.phone }}
+          连接WiFi：—（GPS 兜底触发）
+          触发方式：GPS 位置更新
+          大门：{{ '已自动打开' if is_state('binary_sensor.door_contact', 'on') else '⚠️ 未检测到打开，去看一下' }}
+          电灯：{{ '已自动打开' if is_state('switch.office_light', 'on') else '未打开' }}
+          时间：{{ now().strftime('%m-%d %H:%M:%S') }}
